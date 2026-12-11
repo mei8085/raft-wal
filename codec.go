@@ -37,7 +37,10 @@ type Codec interface {
 
 	// Decode a log from the passed byte slice into the log entry pointed to. This
 	// allows the caller to manage allocation and re-use of the bytes and log
-	// entry.
+	// entry. The decoded log's byte slices (for example Data and Extensions)
+	// MUST be independent copies: the input byte slice is backed by a buffer that
+	// the WAL may return to a pool and reuse for a later read, so a decoded log
+	// that aliases it would silently change after the next read.
 	Decode([]byte, *raft.Log) error
 }
 
@@ -148,7 +151,13 @@ func (d *decoder) bytes() []byte {
 		d.err = io.ErrShortBuffer
 		return nil
 	}
-	bs := d.buf[:n]
+	// Copy out of the input buffer rather than returning a sub-slice: the input
+	// bytes are typically a pooled read buffer that is returned and reused for
+	// subsequent reads as soon as Decode returns. Aliasing it would make every
+	// previously returned raft.Log's Data/Extensions mutate when another read
+	// reuses the same backing array, breaking the stability of returned records.
+	bs := make([]byte, n)
+	copy(bs, d.buf[:n])
 	d.buf = d.buf[n:]
 	return bs
 }
