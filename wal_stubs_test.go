@@ -484,9 +484,10 @@ type testSegment struct {
 }
 
 type testSegmentState struct {
-	info   types.SegmentInfo
-	logs   *immutable.SortedMap[uint64, types.LogEntry]
-	closed bool
+	info        types.SegmentInfo
+	logs        *immutable.SortedMap[uint64, types.LogEntry]
+	closed      bool
+	forceSealed bool
 }
 
 func (s *testSegment) loadState() testSegmentState {
@@ -543,7 +544,18 @@ func (s *testSegment) Sealed() (bool, uint64, error) {
 	if state.closed {
 		panic("sealed on closed segment")
 	}
-	return state.logs.Len() >= s.limit, 12345, nil
+	return state.forceSealed || state.logs.Len() >= s.limit, 12345, nil
+}
+
+func (s *testSegment) ForceSeal() (uint64, error) {
+	err := s.mutate(func(newState *testSegmentState) error {
+		if newState.closed {
+			return errors.New("closed")
+		}
+		newState.forceSealed = true
+		return nil
+	})
+	return 12345, err
 }
 
 func (s *testSegment) LastIndex() uint64 {

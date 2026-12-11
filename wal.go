@@ -761,6 +761,16 @@ func (w *WAL) truncateTailLocked(newMax uint64) error {
 			// Check that the tail is sealed (it won't be if we didn't need to remove
 			// the actual partial tail above).
 			if tail.SealTime.IsZero() {
+				// Actually seal it (i.e. force it to write out an index block wherever
+				// it got to) so that the retained prefix of the segment remains
+				// readable after a restart. Without this the persisted metadata would
+				// describe a sealed segment with no index block and every read of the
+				// retained entries would fail after re-opening the WAL.
+				indexStart, err := newState.tail.ForceSeal()
+				if err != nil {
+					return nil, nil, err
+				}
+				tail.IndexStart = indexStart
 				tail.SealTime = time.Now()
 				maxIdx = newState.lastIndex()
 			}
@@ -865,6 +875,8 @@ func (w *WAL) Close() error {
 		s.finalizer.Store(func() {
 			w.closeSegments(toClose)
 		})
+
+		return w.metaDB.Close()
 	}
 	return nil
 }

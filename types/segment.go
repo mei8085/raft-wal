@@ -116,6 +116,13 @@ type SegmentWriter interface {
 	// Append.
 	Sealed() (bool, uint64, error)
 
+	// ForceSeal forces the segment to be sealed by writing out an index block
+	// wherever it got to in the file. It returns the file offset that the index
+	// array starts at to be saved in meta data. After calling this it is no
+	// longer valid to call Append on this file. ForceSeal must not be called
+	// concurrently with any other call to Sealed or Append.
+	ForceSeal() (uint64, error)
+
 	// LastIndex returns the most recently persisted index in the log. It must
 	// respond without blocking on Append since it's needed frequently by read
 	// paths that may call it concurrently. Typically this will be loaded from an
